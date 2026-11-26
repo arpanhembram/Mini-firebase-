@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini Firebase for AI</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  // Custom dark palette: deep navy base, mint accent.
+  tailwind.config = {
+    theme: { extend: { colors: {
+      ink: '#0e1526', panel: '#151e36', line: '#263153',
+      mute: '#8b97b8', accent: '#7dd3c0'
+    } } }
+  };
+</script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #7dd3c0; outline-offset: 2px; }
+  .tab-on { color: #7dd3c0; border-color: #7dd3c0; }
+  .tab-off { color: #8b97b8; border-color: transparent; }
+  .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+</style>
+</head>
+<body class="bg-ink text-slate-100 min-h-screen">
+
+<!-- ============================================================ -->
+<!-- HEADER: title + shared admin key                              -->
+<!-- ============================================================ -->
+<header class="max-w-4xl mx-auto px-4 pt-5">
+  <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight">Mini Firebase for AI</h1>
+      <p class="text-sm text-mute">A tiny backend any AI can save data to.</p>
+    </div>
+    <label class="block sm:w-64">
+      <span class="text-xs text-mute">Admin key</span>
+      <input id="adminTop" type="password" autocomplete="off" placeholder="X-Admin-Key"
+        class="mt-1 w-full rounded-md bg-panel border border-line px-3 py-2 text-sm">
+    </label>
+  </div>
+
+  <!-- TABS -->
+  <nav class="scroll-x mt-5 border-b border-line flex gap-1 whitespace-nowrap" id="tabs">
+    <button data-tab="dash"  class="tab-btn px-4 py-2 text-sm border-b-2">Dashboard</button>
+    <button data-tab="keys"  class="tab-btn px-4 py-2 text-sm border-b-2">API Keys</button>
+    <button data-tab="rules" class="tab-btn px-4 py-2 text-sm border-b-2">Rules</button>
+    <button data-tab="docs"  class="tab-btn px-4 py-2 text-sm border-b-2">For AI / Docs</button>
+  </nav>
+
+  <!-- Red error box (all tabs) -->
+  <div id="err" role="alert" class="hidden mt-4 rounded-md border border-red-500 bg-red-950 text-red-200 px-4 py-3 text-sm"></div>
+</header>
+
+<main class="max-w-4xl mx-auto px-4 py-5">
+
+  <!-- ============================================================ -->
+  <!-- TAB 1: DASHBOARD                                              -->
+  <!-- ============================================================ -->
+  <section id="tab-dash" class="space-y-5">
+    <div class="rounded-lg bg-panel border border-line p-4">
+      <div class="text-xs text-mute">Base URL</div>
+      <div class="flex items-center gap-2 mt-1">
+        <code id="baseUrl" class="mono text-accent text-sm break-all flex-1"></code>
+        <button data-copy-id="baseUrl" class="copy-btn shrink-0 rounded-md border border-line px-3 py-1.5 text-xs hover:border-accent">Copy</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-3 gap-3">
+      <div class="rounded-lg bg-panel border border-line p-4">
+        <div class="text-xs text-mute">Collections</div>
+        <div id="stCols" class="text-2xl font-semibold mt-1">–</div>
+      </div>
+      <div class="rounded-lg bg-panel border border-line p-4">
+        <div class="text-xs text-mute">Records</div>
+        <div id="stRecs" class="text-2xl font-semibold mt-1">–</div>
+      </div>
+      <div class="rounded-lg bg-panel border border-line p-4">
+        <div class="text-xs text-mute">API keys</div>
+        <div id="stKeys" class="text-2xl font-semibold mt-1">–</div>
+      </div>
+    </div>
+
+    <div class="rounded-lg bg-panel border border-line p-4 flex items-center gap-3">
+      <span id="healthDot" class="inline-block w-3 h-3 rounded-full bg-slate-500"></span>
+      <div>
+        <div class="text-sm font-medium" id="healthText">Checking…</div>
+        <div class="text-xs text-mute" id="healthTime"></div>
+      </div>
+    </div>
+
+    <div class="rounded-lg bg-panel border border-line">
+      <div class="px-4 py-3 border-b border-line flex items-center justify-between">
+        <h2 class="text-sm font-medium">Live log</h2>
+        <span class="text-xs text-mute">last 50 API calls · refreshes every 4s</span>
+      </div>
+      <div id="logBox" class="scroll-x mono text-xs">
+        <div class="px-4 py-4 text-mute">Enter the admin key above to see calls.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- TAB 2: API KEYS                                               -->
+  <!-- ============================================================ -->
+  <section id="tab-keys" class="hidden space-y-5">
+    <div class="rounded-lg bg-panel border border-line p-4 space-y-3">
+      <h2 class="text-sm font-medium">Create an API key</h2>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <label class="block">
+          <span class="text-xs text-mute">Admin key</span>
+          <input id="adminKeys" type="password" autocomplete="off" placeholder="X-Admin-Key"
+            class="mt-1 w-full rounded-md bg-ink border border-line px-3 py-2 text-sm">
+        </label>
+        <label class="block">
+          <span class="text-xs text-mute">Name</span>
+          <input id="keyName" type="text" placeholder="my-ai" maxlength="60"
+            class="mt-1 w-full rounded-md bg-ink border border-line px-3 py-2 text-sm">
+        </label>
+      </div>
+      <button id="createKey" class="rounded-md bg-accent text-ink font-medium px-4 py-2 text-sm">Create API Key</button>
+
+      <div id="newKeyBox" class="hidden rounded-md border border-accent/50 bg-ink p-3">
+        <div class="text-xs text-mute">New key. Copy it now, the list below only shows the first 6 characters.</div>
+        <div class="flex items-center gap-2 mt-2">
+          <code id="newKey" class="mono text-accent text-sm break-all flex-1"></code>
+          <button data-copy-id="newKey" class="copy-btn shrink-0 rounded-md border border-line px-3 py-1.5 text-xs hover:border-accent">Copy</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-lg bg-panel border border-line">
+      <div class="px-4 py-3 border-b border-line flex items-center justify-between">
+        <h2 class="text-sm font-medium">Your keys</h2>
+        <button id="reloadKeys" class="text-xs text-mute hover:text-accent">Reload</button>
+      </div>
+      <ul id="keyList" class="divide-y divide-line">
+        <li class="px-4 py-4 text-sm text-mute">Enter the admin key to list keys.</li>
+      </ul>
+    </div>
+
+    <div class="rounded-lg bg-panel border border-line p-4 space-y-2">
+      <h2 class="text-sm font-medium">Example prompt for an AI</h2>
+      <pre id="promptBox" class="mono text-xs whitespace-pre-wrap break-words bg-ink border border-line rounded-md p-3"></pre>
+      <button data-copy-id="promptBox" class="copy-btn rounded-md border border-line px-3 py-1.5 text-xs hover:border-accent">Copy prompt</button>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- TAB 3: RULES                                                  -->
+  <!-- ============================================================ -->
+  <section id="tab-rules" class="hidden space-y-5">
+    <div class="rounded-lg bg-panel border border-line p-4 space-y-3">
+      <p class="text-sm text-mute">Rules decide who can read or write each collection. Collections not listed here are open. The admin key always bypasses rules.</p>
+      <textarea id="rulesText" rows="12" spellcheck="false"
+        class="mono text-sm w-full rounded-md bg-ink border border-line p-3"></textarea>
+      <div class="flex flex-wrap gap-2">
+        <button id="saveRules" class="rounded-md bg-accent text-ink font-medium px-4 py-2 text-sm">Save Rules</button>
+        <button id="resetRules" class="rounded-md border border-line px-4 py-2 text-sm hover:border-accent">Reset to Default</button>
+      </div>
+      <div id="rulesOk" class="hidden text-sm text-accent"></div>
+    </div>
+
+    <div class="rounded-lg bg-panel border border-line p-4 space-y-3">
+      <h2 class="text-sm font-medium">Examples</h2>
+      <div class="grid sm:grid-cols-3 gap-3" id="ruleExamples"></div>
+      <p class="text-xs text-mute">"Add to editor" merges the example into the box above. Press Save Rules to apply it.</p>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <!-- TAB 4: FOR AI / DOCS                                          -->
+  <!-- ============================================================ -->
+  <section id="tab-docs" class="hidden space-y-5">
+    <div class="rounded-lg bg-panel border border-line p-4 space-y-3">
+      <h2 class="text-sm font-medium">Plain text an AI can read</h2>
+      <pre id="docsBox" class="mono text-xs whitespace-pre-wrap break-words bg-ink border border-line rounded-md p-3"></pre>
+      <button data-copy-id="docsBox" class="copy-btn rounded-md bg-accent text-ink font-medium px-4 py-2 text-sm">Copy for AI</button>
+    </div>
+    <div class="rounded-lg bg-panel border border-line p-4 text-sm">
+      <span class="font-medium">CORS note:</span>
+      <span class="text-mute">CORS is <code class="mono text-accent">*</code>, so any browser-based AI can call this server directly.</span>
+    </div>
+  </section>
+
+</main>
+
+<script>
+/* ================================================================
+   Helpers
+   ================================================================ */
+const $ = (id) => document.getElementById(id);
+const BASE = window.location.origin;
+
+// Create an element safely (textContent only, so no HTML injection).
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// Browser storage can fail, so always guard it.
+function store(k, v) {
+  try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; }
+}
+
+let ADMIN = store('mf_admin') || '';
+let lastNewKey = '';
+
+/* Red error box */
+function showError(msg) { const b = $('err'); b.textContent = msg; b.classList.remove('hidden'); }
+function clearError() { $('err').classList.add('hidden'); }
+
+/* fetch wrapper: always sends X-Admin-Key, throws readable errors */
+async function api(path, opts = {}) {
+  const headers = { 'X-Admin-Key': ADMIN };
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  let res;
+  try {
+    res = await fetch(BASE + path, { method: opts.method || 'GET', headers, body: opts.body });
+  } catch (e) {
+    throw new Error('Cannot reach the server at ' + BASE);
+  }
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* no body */ }
+  if (!res.ok) throw new Error((data && data.error) || ('Request failed (' + res.status + ')'));
+  return data;
+}
+
+/* Copy to clipboard (with fallback for plain http) */
+async function copyText(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const t = document.createElement('textarea');
+    t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch (e2) { showError('Copy failed. Select the text and copy it by hand.'); }
+    t.remove();
+  }
+  if (btn) { const old = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = old), 1200); }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.copy-btn');
+  if (b) copyText($(b.dataset.copyId).textContent, b);
+});
+
+/* ================================================================
+   Tabs
+   ================================================================ */
+function showTab(name) {
+  ['dash', 'keys', 'rules', 'docs'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== name));
+  document.querySelectorAll('.tab-btn').forEach((b) => {
+    b.classList.toggle('tab-on', b.dataset.tab === name);
+    b.classList.toggle('tab-off', b.dataset.tab !== name);
+  });
+  clearError();
+  if (name === 'dash') refreshDash();
+  if (name === 'keys') loadKeys();
+  if (name === 'rules') loadRules();
+}
+document.getElementById('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('.tab-btn');
+  if (b) showTab(b.dataset.tab);
+});
+
+/* Shared admin key (header + keys tab stay in sync) */
+function setAdmin(v) {
+  ADMIN = v; store('mf_admin', v);
+  $('adminTop').value = v; $('adminKeys').value = v;
+}
+let adminTimer;
+['adminTop', 'adminKeys'].forEach((id) => {
+  $(id).addEventListener('input', (e) => {
+    setAdmin(e.target.value);
+    clearTimeout(adminTimer);
+    adminTimer = setTimeout(() => { clearError(); refreshCurrent(); }, 500);
+  });
+});
+
+function currentTab() {
+  const t = ['dash', 'keys', 'rules', 'docs'].find((n) => !$('tab-' + n).classList.contains('hidden'));
+  return t || 'dash';
+}
+function refreshCurrent() {
+  const t = currentTab();
+  if (t === 'dash') refreshDash();
+  if (t === 'keys') loadKeys();
+  if (t === 'rules') loadRules();
+}
+
+/* ================================================================
+   TAB 1: Dashboard
+   ================================================================ */
+async function refreshHealth() {
+  try {
+    const r = await fetch(BASE + '/api/health');
+    const d = await r.json();
+    $('healthDot').className = 'inline-block w-3 h-3 rounded-full ' + (d.ok ? 'bg-emerald-400' : 'bg-red-500');
+    $('healthText').textContent = d.ok ? 'Server is healthy' : 'Server reported a problem';
+    $('healthTime').textContent = 'Server time: ' + new Date(d.time).toLocaleString();
+  } catch (e) {
+    $('healthDot').className = 'inline-block w-3 h-3 rounded-full bg-red-500';
+    $('healthText').textContent = 'Server is not reachable';
+    $('healthTime').textContent = '';
+  }
+}
+
+function renderLogs(rows) {
+  const box = $('logBox');
+  box.replaceChildren();
+  if (!rows.length) { box.appendChild(el('div', 'px-4 py-4 text-mute', 'No API calls yet. Calls from your AI will show up here.')); return; }
+  rows.forEach((r) => {
+    const row = el('div', 'px-4 py-2 border-b border-line flex gap-3 whitespace-nowrap');
+    row.appendChild(el('span', 'text-mute', new Date(r.time).toLocaleTimeString()));
+    row.appendChild(el('span', 'w-14', r.method));
+    row.appendChild(el('span', 'flex-1', r.path));
+    row.appendChild(el('span', r.status >= 400 ? 'text-red-400' : 'text-emerald-400', String(r.status)));
+    row.appendChild(el('span', 'text-mute', r.who));
+    box.appendChild(row);
+  });
+}
+
+async function refreshDash() {
+  refreshHealth();
+  if (!ADMIN) return;
+  try {
+    const [s, l] = await Promise.all([api('/api/stats'), api('/api/logs')]);
+    $('stCols').textContent = s.collections;
+    $('stRecs').textContent = s.records;
+    $('stKeys').textContent = s.keys;
+    renderLogs(l);
+  } catch (e) {
+    showError('Dashboard: ' + e.message);
+  }
+}
+setInterval(() => { if (currentTab() === 'dash') refreshDash(); }, 4000);
+
+/* ================================================================
+   TAB 2: API Keys
+   ================================================================ */
+function updatePrompt() {
+  const k = lastNewKey || 'YOUR_KEY';
+  $('promptBox').textContent =
+    'My Firebase is at ' + BASE + '\n' +
+    'My API Key is ' + k + '\n' +
+    'Save data with POST ' + BASE + '/api/records/COLLECTION (header X-Api-Key, header Content-Type: application/json, JSON body).\n' +
+    'Read with GET ' + BASE + '/api/records/COLLECTION and delete with DELETE ' + BASE + '/api/records/COLLECTION/ID.';
+}
+
+async function loadKeys() {
+  if (!ADMIN) return;
+  try {
+    const keys = await api('/api/keys');
+    const ul = $('keyList');
+    ul.replaceChildren();
+    if (!keys.length) { ul.appendChild(el('li', 'px-4 py-4 text-sm text-mute', 'No keys yet. Create one above.')); return; }
+    keys.forEach((k) => {
+      const li = el('li', 'px-4 py-3 flex items-center gap-3');
+      const info = el('div', 'flex-1 min-w-0');
+      info.appendChild(el('div', 'text-sm truncate', k.name));
+      info.appendChild(el('div', 'mono text-xs text-mute', k.key + '  ·  ' + new Date(k.createdAt).toLocaleDateString()));
+      const del = el('button', 'shrink-0 rounded-md border border-red-500/60 text-red-300 px-3 py-1.5 text-xs hover:bg-red-950', 'Delete');
+      del.addEventListener('click', async () => {
+        if (!confirm('Delete key "' + k.name + '"? Any AI using it will stop working.')) return;
+        try { clearError(); await api('/api/keys/' + encodeURIComponent(k.key.replace('...', '')), { method: 'DELETE' }); loadKeys(); }
+        catch (e) { showError('Delete key: ' + e.message); }
+      });
+      li.append(info, del);
+      ul.appendChild(li);
+    });
+  } catch (e) { showError('List keys: ' + e.message); }
+}
+$('reloadKeys').addEventListener('click', () => { clearError(); loadKeys(); });
+
+$('createKey').addEventListener('click', async () => {
+  clearError();
+  const name = $('keyName').value.trim();
+  if (!ADMIN) return showError('Enter the admin key first.');
+  if (!name) return showError('Enter a name for the key, for example my-ai.');
+  try {
+    const d = await api('/api/keys', { method: 'POST', body: JSON.stringify({ name }) });
+    lastNewKey = d.key;
+    $('newKey').textContent = d.key;
+    $('newKeyBox').classList.remove('hidden');
+    $('keyName').value = '';
+    updatePrompt();
+    loadKeys();
+  } catch (e) { showError('Create key: ' + e.message); }
+});
+
+/* ================================================================
+   TAB 3: Rules
+   ================================================================ */
+const DEFAULT_RULES = { shops: { read: true, write: true }, notes: { read: true, write: true } };
+
+const EXAMPLES = [
+  { title: 'Open',      note: 'Anyone with a key can read and write.', rule: { notes: { read: true, write: true } } },
+  { title: 'Read-only', note: 'Keys can read but not change.',         rule: { shops: { read: true, write: false } } },
+  { title: 'Private',   note: 'Only the admin key can access.',        rule: { secrets: { read: false, write: false } } }
+];
+
+function renderExamples() {
+  const box = $('ruleExamples');
+  EXAMPLES.forEach((ex) => {
+    const card = el('div', 'rounded-md bg-ink border border-line p-3 flex flex-col gap-2');
+    card.appendChild(el('div', 'text-sm font-medium', ex.title));
+    card.appendChild(el('div', 'text-xs text-mute', ex.note));
+    card.appendChild(el('pre', 'mono text-xs whitespace-pre-wrap', JSON.stringify(ex.rule, null, 2)));
+    const add = el('button', 'self-start rounded-md border border-line px-3 py-1.5 text-xs hover:border-accent', 'Add to editor');
+    add.addEventListener('click', () => {
+      try {
+        const cur = JSON.parse($('rulesText').value || '{}');
+        $('rulesText').value = JSON.stringify({ ...cur, ...ex.rule }, null, 2);
+        clearError();
+      } catch (e) { showError('The editor does not contain valid JSON, fix it first.'); }
+    });
+    card.appendChild(add);
+    box.appendChild(card);
+  });
+}
+
+async function loadRules() {
+  if (!ADMIN) return;
+  try { $('rulesText').value = JSON.stringify(await api('/api/rules'), null, 2); }
+  catch (e) { showError('Load rules: ' + e.message); }
+}
+
+async function saveRules(obj) {
+  clearError(); $('rulesOk').classList.add('hidden');
+  if (!ADMIN) return showError('Enter the admin key first.');
+  try {
+    const saved = await api('/api/rules', { method: 'POST', body: JSON.stringify(obj) });
+    $('rulesText').value = JSON.stringify(saved, null, 2);
+    $('rulesOk').textContent = 'Rules saved.';
+    $('rulesOk').classList.remove('hidden');
+  } catch (e) { showError('Save rules: ' + e.message); }
+}
+
+$('saveRules').addEventListener('click', () => {
+  let obj;
+  try { obj = JSON.parse($('rulesText').value); }
+  catch (e) { clearError(); return showError('Rules are not valid JSON: ' + e.message); }
+  saveRules(obj);
+});
+$('resetRules').addEventListener('click', () => {
+  if (confirm('Replace all rules with the defaults (shops and notes, open)?')) saveRules(DEFAULT_RULES);
+});
+
+/* ================================================================
+   TAB 4: For AI / Docs
+   ================================================================ */
+function renderDocs() {
+  $('docsBox').textContent =
+    'HOW AI SHOULD USE THIS:\n' +
+    'Base URL: ' + BASE + '\n' +
+    'Header: X-Api-Key: YOUR_KEY\n' +
+    'Header: Content-Type: application/json (for POST and PUT)\n' +
+    'To Save: POST /api/records/shops Body JSON\n' +
+    'To Read: GET /api/records/shops\n' +
+    'To Read One: GET /api/records/shops/:id\n' +
+    'To Update: PUT /api/records/shops/:id Body JSON\n' +
+    'To Delete: DELETE /api/records/shops/:id\n' +
+    '\n' +
+    'Example (JavaScript):\n' +
+    'fetch("' + BASE + '/api/records/shops", {\n' +
+    '  method: "POST",\n' +
+    '  headers: { "X-Api-Key": "YOUR_KEY", "Content-Type": "application/json" },\n' +
+    '  body: JSON.stringify({ name: "Blue Cafe", city: "Pune" })\n' +
+    '}).then(r => r.json()).then(console.log);\n' +
+    '\n' +
+    'Every saved record gets an "id" and "_createdAt" automatically.\n' +
+    'Errors: 401 {"error":"invalid api key"}, 403 {"error":"blocked by rules"}.';
+}
+
+/* ================================================================
+   Start
+   ================================================================ */
+$('baseUrl').textContent = BASE;
+setAdmin(ADMIN);
+renderExamples();
+renderDocs();
+updatePrompt();
+showTab('dash');
+</script>
+</body>
+</html>
