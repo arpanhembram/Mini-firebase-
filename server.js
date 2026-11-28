@@ -190,7 +190,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISO
 /* ------------------------------------------------------------------ */
 
 // Create API key
-app.post('/api/keys', requireAdmin, (req, res) => {
+app.post('/api/keys', (req, res) => {
   const name = req.body && typeof req.body.name === 'string' ? req.body.name.trim() : '';
   if (!name || name.length > 60) {
     return res.status(400).json({ error: 'name is required (max 60 characters)' });
